@@ -44,57 +44,16 @@
       <div class="primary">
         <div class="player-wrap">
           <div id="player"></div>
-          <div class="start-overlay" id="startOverlay" hidden>
-            <div>
-              <div class="big" id="startOverlayCount"></div>
-              <div>後開始播放</div>
-              <button id="startOverlayCancel">取消定時播放</button>
-            </div>
-          </div>
         </div>
         <section class="timer-panel">
-          <h2>⏰ 定時設定</h2>
-
-          <div class="timer-block">
-            <h3>定時停止（睡眠定時）</h3>
-            <div class="presets" id="stopPresets">
-              <button data-min="15">15 分</button>
-              <button data-min="30">30 分</button>
-              <button data-min="45">45 分</button>
-              <button data-min="60">1 小時</button>
-              <button data-min="90">1.5 小時</button>
-              <button data-mode="end">播完這部</button>
-            </div>
-            <div class="row">
-              <label>自訂 <input type="number" id="stopMin" min="1" max="1440" placeholder="分鐘"> 分鐘後</label>
-              <button id="stopMinBtn">設定</button>
-            </div>
-            <div class="row">
-              <label>在 <input type="time" id="stopAt"> 停止</label>
-              <button id="stopAtBtn">設定</button>
-            </div>
-            <div class="row">
-              <label><input type="checkbox" id="fadeOut" checked> 最後 30 秒逐漸降低音量</label>
-            </div>
-            <div class="status" id="stopStatus"></div>
+          <h2>⏰ 定時停止</h2>
+          <div class="presets" id="stopPresets">
+            <button data-min="15">15 分</button>
+            <button data-min="30">30 分</button>
+            <button data-min="45">45 分</button>
+            <button data-min="60">60 分</button>
           </div>
-
-          <div class="timer-block">
-            <h3>定時播放</h3>
-            <div class="row">
-              <label>在 <input type="time" id="startAt"> 開始播放</label>
-              <button id="startAtBtn">設定</button>
-            </div>
-            <div class="row">
-              <label><input type="number" id="startMin" min="1" max="1440" placeholder="分鐘"> 分鐘後開始播放</label>
-              <button id="startMinBtn">設定</button>
-            </div>
-            <div class="row">
-              <label>從影片第 <input type="text" id="startPos" placeholder="0:00" size="6"> 開始</label>
-            </div>
-            <div class="status" id="startStatus"></div>
-            <p class="hint">設定後請保持這個分頁開著；電腦進入睡眠時定時器會暫停。</p>
-          </div>
+          <div class="status" id="stopStatus"></div>
         </section>
         <h1 class="title" id="watchTitle"></h1>
         <div class="meta-row">
@@ -105,7 +64,6 @@
             <button id="removeBtn" class="ghost">從清單移除</button>
           </div>
         </div>
-
       </div>
 
       <aside class="secondary">

@@ -1,6 +1,6 @@
 // Caches the app shell only. YouTube and other cross-origin requests pass straight through.
 
-const VERSION = "mytube-v0.01";
+const VERSION = "mytube-v0.02";
 const SHELL = [
   "./",
   "index.html",
