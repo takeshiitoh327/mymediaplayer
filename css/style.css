@@ -103,7 +103,7 @@ main { padding: 16px; max-width: 1500px; margin: 0 auto; }
 .author { color: var(--muted); }
 .actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 
-.timer-panel { background: var(--surface); border-radius: var(--radius); padding: 14px 18px; margin-top: 16px; }
+.timer-panel { background: var(--surface); border-radius: var(--radius); padding: 14px 18px; margin-top: 12px; }
 .timer-panel h2 { margin: 0 0 8px; font-size: 17px; }
 .timer-block { padding: 10px 0; border-top: 1px solid #333; }
 .timer-block:first-of-type { border-top: 0; }
