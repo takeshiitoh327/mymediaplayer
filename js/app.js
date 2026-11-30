@@ -5,6 +5,9 @@
  * Pure front-end; data lives in this browser's localStorage.
  * ==================================================================== */
 
+// Bump together with VERSION in sw.js on every change: v0.01, v0.02, …
+const APP_VERSION = 'v0.01';
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -619,6 +622,7 @@ window.addEventListener('pagehide', saveCurrentProgress);
 window.addEventListener('beforeunload', (e) => {
   if (timers.stop || timers.start) { e.preventDefault(); e.returnValue = ''; }
 });
+$('#appVersion').textContent = APP_VERSION;
 window.addEventListener('hashchange', render);
 
 // A link shared to the app from the YouTube app (Android share sheet) arrives as ?text=…&url=…

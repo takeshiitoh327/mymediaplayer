@@ -27,7 +27,7 @@
 
 ## 部署
 
-GitHub Pages，分支 `main`，資料夾 `/`，不需要建置。修改檔案後請把 `sw.js` 裡的 `VERSION` 加一，手機才會抓到新版。
+GitHub Pages，分支 `main`，資料夾 `/`，不需要建置。版本號用 v0.01、v0.02… 依序遞增，顯示在畫面最上方。修改檔案後請同時更新 `js/app.js` 的 `APP_VERSION` 和 `sw.js` 的 `VERSION`，手機才會抓到新版。
 
 ## 在電腦上執行
 
