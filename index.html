@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MyTube</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="#/">▶ MyTube</a>
+    <form class="search" id="searchForm">
+      <input id="searchInput" type="search" placeholder="搜尋影片" autocomplete="off">
+    </form>
+    <button class="timer-badge" id="timerBadge" hidden title="定時器進行中"></button>
+  </header>
+
+  <main id="app"></main>
+
+  <template id="homeTpl">
+    <section class="add-box">
+      <form id="addForm">
+        <input id="addInput" type="text" placeholder="貼上 YouTube 網址（可一次貼多行）" autocomplete="off">
+        <button type="submit">加入</button>
+        <label class="file-btn">
+          開啟本機影片
+          <input id="fileInput" type="file" accept="video/*,audio/*" multiple hidden>
+        </label>
+      </form>
+      <p class="hint" id="addMsg"></p>
+    </section>
+    <div class="chips" id="tagChips"></div>
+    <section class="grid" id="grid"></section>
+    <p class="empty" id="empty" hidden>還沒有影片。貼上 YouTube 網址，或開啟本機影片檔就能開始。</p>
+  </template>
+
+  <template id="watchTpl">
+    <div class="watch">
+      <div class="primary">
+        <div class="player-wrap">
+          <div id="player"></div>
+          <div class="start-overlay" id="startOverlay" hidden>
+            <div>
+              <div class="big" id="startOverlayCount"></div>
+              <div>後開始播放</div>
+              <button id="startOverlayCancel">取消定時播放</button>
+            </div>
+          </div>
+        </div>
+        <h1 class="title" id="watchTitle"></h1>
+        <div class="meta-row">
+          <span class="author" id="watchAuthor"></span>
+          <div class="actions">
+            <label><input type="checkbox" id="autoNext"> 自動播放下一部</label>
+            <label><input type="checkbox" id="loopOne"> 單部循環</label>
+            <button id="removeBtn" class="ghost">從清單移除</button>
+          </div>
+        </div>
+
+        <section class="timer-panel">
+          <h2>⏰ 定時設定</h2>
+
+          <div class="timer-block">
+            <h3>定時停止（睡眠定時）</h3>
+            <div class="presets" id="stopPresets">
+              <button data-min="15">15 分</button>
+              <button data-min="30">30 分</button>
+              <button data-min="45">45 分</button>
+              <button data-min="60">1 小時</button>
+              <button data-min="90">1.5 小時</button>
+              <button data-mode="end">播完這部</button>
+            </div>
+            <div class="row">
+              <label>自訂 <input type="number" id="stopMin" min="1" max="1440" placeholder="分鐘"> 分鐘後</label>
+              <button id="stopMinBtn">設定</button>
+            </div>
+            <div class="row">
+              <label>在 <input type="time" id="stopAt"> 停止</label>
+              <button id="stopAtBtn">設定</button>
+            </div>
+            <div class="row">
+              <label><input type="checkbox" id="fadeOut" checked> 最後 30 秒逐漸降低音量</label>
+            </div>
+            <div class="status" id="stopStatus"></div>
+          </div>
+
+          <div class="timer-block">
+            <h3>定時播放</h3>
+            <div class="row">
+              <label>在 <input type="time" id="startAt"> 開始播放</label>
+              <button id="startAtBtn">設定</button>
+            </div>
+            <div class="row">
+              <label><input type="number" id="startMin" min="1" max="1440" placeholder="分鐘"> 分鐘後開始播放</label>
+              <button id="startMinBtn">設定</button>
+            </div>
+            <div class="row">
+              <label>從影片第 <input type="text" id="startPos" placeholder="0:00" size="6"> 開始</label>
+            </div>
+            <div class="status" id="startStatus"></div>
+            <p class="hint">設定後請保持這個分頁開著；電腦進入睡眠時定時器會暫停。</p>
+          </div>
+        </section>
+      </div>
+
+      <aside class="secondary">
+        <h3>接下來播放</h3>
+        <div id="upNext"></div>
+      </aside>
+    </div>
+  </template>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
