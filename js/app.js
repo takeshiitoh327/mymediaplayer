@@ -91,6 +91,18 @@ async function fetchYouTubeMeta(ytId) {
   } catch { return null; }
 }
 
+/** Adds a YouTube video to the list (or returns the existing entry). */
+function addYouTube(ytId) {
+  const id = 'yt:' + ytId;
+  let v = videos.find((x) => x.id === id);
+  if (!v) {
+    v = { id, kind: 'youtube', ytId, title: 'YouTube 影片 ' + ytId, author: '', addedAt: Date.now() };
+    videos.unshift(v);
+    saveVideos();
+  }
+  return v;
+}
+
 function toast(msg) {
   let el = $('#toast');
   if (!el) {
@@ -260,6 +272,26 @@ function fireStart() {
   tick();
 }
 
+/*
+ * Keep the screen on while a timer is set. On phones the page is suspended once
+ * the screen turns off, and a suspended page cannot start or stop playback on time.
+ */
+let wakeLock = null, wakeLockPending = false;
+function updateWakeLock() {
+  const want = !!(timers.stop || timers.start) && document.visibilityState === 'visible';
+  if (want && !wakeLock && !wakeLockPending && 'wakeLock' in navigator) {
+    wakeLockPending = true;
+    navigator.wakeLock.request('screen')
+      .then((l) => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); })
+      .catch(() => {})
+      .finally(() => { wakeLockPending = false; });
+  } else if (!want && wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+document.addEventListener('visibilitychange', updateWakeLock);
+
 /** Runs ~2x a second: updates countdowns, badge and the volume fade. */
 function tick() {
   const now = Date.now();
@@ -281,6 +313,8 @@ function tick() {
     : `${fmtDuration((timers.stop.endAt - now) / 1000)} 後停止（${fmtClock(timers.stop.endAt)}）`;
   const startText = timers.start
     ? `${fmtDuration((timers.start.at - now) / 1000)} 後開始播放（${fmtClock(timers.start.at)}）` : '';
+
+  updateWakeLock();
 
   const badge = $('#timerBadge');
   const parts = [];
@@ -321,8 +355,10 @@ function render() {
   }
   const hash = location.hash || '#/';
   const m = hash.match(/^#\/watch\/(.+)$/);
+  const f = hash.match(/[?&]filter=(\w+)/);
+  if (f) homeFilter = f[1];
   if (m) renderWatch(decodeURIComponent(m[1]));
-  else renderHome();
+  else { document.title = 'MyTube'; renderHome(); }
   tick();
   window.scrollTo(0, 0);
 }
@@ -371,14 +407,10 @@ function renderHome() {
     for (const line of lines) {
       const ytId = parseYouTubeId(line);
       if (!ytId) { bad++; continue; }
-      const id = 'yt:' + ytId;
-      if (videos.some((v) => v.id === id)) continue;
-      const v = { id, kind: 'youtube', ytId, title: 'YouTube 影片 ' + ytId, author: '', addedAt: Date.now() };
-      videos.unshift(v);
-      newOnes.push(v);
+      if (videos.some((v) => v.id === 'yt:' + ytId)) continue;
+      newOnes.push(addYouTube(ytId));
       added++;
     }
-    saveVideos();
     $('#addInput').value = '';
     $('#addMsg').textContent = `已加入 ${added} 部` + (bad ? `，${bad} 個網址無法辨識` : '');
     renderHomeGridOnly();
@@ -588,4 +620,23 @@ window.addEventListener('beforeunload', (e) => {
   if (timers.stop || timers.start) { e.preventDefault(); e.returnValue = ''; }
 });
 window.addEventListener('hashchange', render);
+
+// A link shared to the app from the YouTube app (Android share sheet) arrives as ?text=…&url=…
+(function handleShare() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('text') && !q.has('url')) return;
+  const words = `${q.get('url') || ''} ${q.get('text') || ''}`.split(/\s+/);
+  const ytId = words.map(parseYouTubeId).find(Boolean);
+  if (!ytId) {
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => toast('分享的內容裡沒有 YouTube 網址'), 0);
+    return;
+  }
+  const v = addYouTube(ytId);
+  // replaceState does not fire hashchange, so the render() below opens the video once
+  history.replaceState(null, '', location.pathname + '#/watch/' + encodeURIComponent(v.id));
+})();
+
 render();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
