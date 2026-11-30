@@ -6,7 +6,7 @@
  * ==================================================================== */
 
 // Bump together with VERSION in sw.js on every change: v0.01, v0.02, …
-const APP_VERSION = 'v0.01';
+const APP_VERSION = 'v0.02';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -29,7 +29,7 @@ const store = {
 let videos = store.get('videos', []);          // persisted YouTube entries
 const localVideos = [];                         // this session's local files
 const progress = store.get('progress', {});     // id -> { t, d }
-const prefs = Object.assign({ autoNext: true, loopOne: false, fadeOut: true }, store.get('prefs', {}));
+const prefs = Object.assign({ autoNext: true, loopOne: false }, store.get('prefs', {}));
 
 const saveVideos = () => store.set('videos', videos);
 const saveProgress = () => store.set('progress', progress);
@@ -59,22 +59,6 @@ function fmtDuration(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   const pad = (n) => String(n).padStart(2, '0');
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-}
-
-function parseTimecode(s) {
-  if (!s || !s.trim()) return 0;
-  const parts = s.trim().split(':').map(Number);
-  if (parts.some((n) => Number.isNaN(n))) return 0;
-  return parts.reduce((acc, n) => acc * 60 + n, 0);
-}
-
-/** "HH:MM" -> next timestamp (today, or tomorrow if already past). */
-function nextClockTime(hhmm) {
-  const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date();
-  d.setHours(h, m, 0, 0);
-  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
-  return d.getTime();
 }
 
 const fmtClock = (ms) => new Date(ms).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
@@ -140,7 +124,7 @@ function loadYouTubeApi() {
 
 /** Common interface: play, pause, seek, time, duration, volume, setVolume, playing, destroy. */
 class YouTubePlayer {
-  constructor(el, ytId, { start = 0, autoplay = false, onEnded, onPlay } = {}) {
+  constructor(el, ytId, { start = 0, autoplay = false, onEnded } = {}) {
     this.ready = loadYouTubeApi().then(() => new Promise((resolve) => {
       this.p = new YT.Player(el, {
         videoId: ytId,
@@ -149,7 +133,6 @@ class YouTubePlayer {
           onReady: () => resolve(),
           onStateChange: (e) => {
             if (e.data === YT.PlayerState.ENDED) onEnded?.();
-            if (e.data === YT.PlayerState.PLAYING) onPlay?.();
           },
         },
       });
@@ -167,13 +150,12 @@ class YouTubePlayer {
 }
 
 class FilePlayer {
-  constructor(el, src, { start = 0, autoplay = false, onEnded, onPlay } = {}) {
+  constructor(el, src, { start = 0, autoplay = false, onEnded } = {}) {
     const v = document.createElement('video');
     v.src = src;
     v.controls = true;
     v.playsInline = true;
     v.addEventListener('ended', () => onEnded?.());
-    v.addEventListener('play', () => onPlay?.());
     el.replaceWith(v);
     this.v = v;
     this.ready = new Promise((resolve) => {
@@ -196,92 +178,48 @@ class FilePlayer {
   destroy() { this.v.pause(); this.v.removeAttribute('src'); this.v.load(); }
 }
 
-/* ---------------------------- timers ---------------------------- */
+/* ---------------------------- timer ---------------------------- */
 /*
- * stopTimer  : { mode: 'time', endAt, fade, baseVolume? } | { mode: 'end' }
- * startTimer : { at, videoId, pos }
- * Both survive navigation between pages (they are app-level, not page-level).
+ * Sleep timer: { endAt, min }. It is app-level, so it keeps running when you
+ * move to another video.
  */
 
-const FADE_SEC = 30;
-const timers = { stop: null, start: null, stopTO: 0, startTO: 0 };
+const timers = { stop: null, stopTO: 0 };
 let current = null;          // { video, player }
 let pendingAutoplay = null;  // { id, pos } consumed by the next watch page
 
 function setStopTimer(t) {
   clearStopTimer(false);
   timers.stop = t;
-  if (t.mode === 'time') {
-    timers.stopTO = setTimeout(fireStop, t.endAt - Date.now());
-    toast(`將在 ${fmtClock(t.endAt)} 停止播放`);
-  } else {
-    toast('播完這部影片後停止');
-  }
+  timers.stopTO = setTimeout(fireStop, t.endAt - Date.now());
+  toast(`將在 ${fmtClock(t.endAt)} 停止播放`);
   tick();
 }
 
 function clearStopTimer(notify = true) {
   clearTimeout(timers.stopTO);
-  const t = timers.stop;
-  if (t?.baseVolume != null && current) current.player.setVolume(t.baseVolume);
+  const had = !!timers.stop;
   timers.stop = null;
-  if (notify && t) toast('已取消定時停止');
+  if (notify && had) toast('已取消定時停止');
   tick();
 }
 
 function fireStop() {
-  const t = timers.stop;
-  if (!t) return;
+  if (!timers.stop) return;
   clearTimeout(timers.stopTO);
   timers.stop = null;
-  if (current) {
-    current.player.pause();
-    if (t.baseVolume != null) setTimeout(() => current?.player.setVolume(t.baseVolume), 300);
-  }
+  current?.player.pause();
   toast('⏰ 定時時間到，已停止播放');
   tick();
 }
 
-function setStartTimer(t) {
-  clearStartTimer(false);
-  timers.start = t;
-  timers.startTO = setTimeout(fireStart, t.at - Date.now());
-  current?.player.pause();
-  toast(`將在 ${fmtClock(t.at)} 開始播放`);
-  tick();
-}
-
-function clearStartTimer(notify = true) {
-  clearTimeout(timers.startTO);
-  const had = !!timers.start;
-  timers.start = null;
-  if (notify && had) toast('已取消定時播放');
-  tick();
-}
-
-function fireStart() {
-  const t = timers.start;
-  if (!t) return;
-  clearTimeout(timers.startTO);
-  timers.start = null;
-  if (current && current.video.id === t.videoId) {
-    current.player.seek(t.pos);
-    current.player.play();
-  } else {
-    pendingAutoplay = { id: t.videoId, pos: t.pos };
-    location.hash = '#/watch/' + encodeURIComponent(t.videoId);
-  }
-  toast('⏰ 定時播放開始');
-  tick();
-}
-
 /*
- * Keep the screen on while a timer is set. On phones the page is suspended once
- * the screen turns off, and a suspended page cannot start or stop playback on time.
+ * Keep the screen on while the timer is set. On phones the page is suspended once
+ * the screen turns off, and a suspended page cannot stop playback on time.
  */
 let wakeLock = null, wakeLockPending = false;
 function updateWakeLock() {
-  const want = !!(timers.stop || timers.start) && document.visibilityState === 'visible';
+  const want = !!timers.stop && document.visibilityState === 'visible';
   if (want && !wakeLock && !wakeLockPending && 'wakeLock' in navigator) {
     wakeLockPending = true;
     navigator.wakeLock.request('screen')
@@ -295,53 +233,26 @@ function updateWakeLock() {
 }
 document.addEventListener('visibilitychange', updateWakeLock);
 
-/** Runs ~2x a second: updates countdowns, badge and the volume fade. */
+/** Runs ~2x a second: fires the timer if due and updates the countdowns. */
 function tick() {
   const now = Date.now();
-  const s = timers.stop, st = timers.start;
-  if (s?.mode === 'time' && s.endAt <= now) fireStop();
-  if (st && st.at <= now) fireStart();
-
-  // volume fade during the last FADE_SEC seconds
-  if (timers.stop?.mode === 'time' && timers.stop.fade && current) {
-    const left = (timers.stop.endAt - now) / 1000;
-    if (left <= FADE_SEC) {
-      if (timers.stop.baseVolume == null) timers.stop.baseVolume = current.player.volume();
-      current.player.setVolume(timers.stop.baseVolume * Math.max(0, left) / FADE_SEC);
-    }
-  }
-
-  const stopText = !timers.stop ? '' : timers.stop.mode === 'end'
-    ? '播完這部後停止'
-    : `${fmtDuration((timers.stop.endAt - now) / 1000)} 後停止（${fmtClock(timers.stop.endAt)}）`;
-  const startText = timers.start
-    ? `${fmtDuration((timers.start.at - now) / 1000)} 後開始播放（${fmtClock(timers.start.at)}）` : '';
-
+  if (timers.stop && timers.stop.endAt <= now) fireStop();
   updateWakeLock();
 
+  const s = timers.stop;
+  const left = s ? fmtDuration((s.endAt - now) / 1000) : '';
+
   const badge = $('#timerBadge');
-  const parts = [];
-  if (timers.stop) parts.push('⏹ ' + (timers.stop.mode === 'end' ? '播完停止' : fmtDuration((timers.stop.endAt - now) / 1000)));
-  if (timers.start) parts.push('▶ ' + fmtDuration((timers.start.at - now) / 1000));
-  badge.hidden = !parts.length;
-  badge.textContent = parts.join('  ');
+  badge.hidden = !s;
+  badge.textContent = s ? '⏹ ' + left : '';
 
   const stopStatus = $('#stopStatus');
   if (stopStatus) {
-    stopStatus.innerHTML = stopText ? `${esc(stopText)}<button data-cancel="stop">取消</button>` : '';
+    stopStatus.innerHTML = s
+      ? `${esc(`${left} 後停止（${fmtClock(s.endAt)}）`)}<button data-cancel="stop">取消</button>` : '';
   }
-  const startStatus = $('#startStatus');
-  if (startStatus) {
-    startStatus.innerHTML = startText ? `${esc(startText)}<button data-cancel="start">取消</button>` : '';
-  }
-  const overlay = $('#startOverlay');
-  if (overlay) {
-    const show = !!(timers.start && current && timers.start.videoId === current.video.id);
-    overlay.hidden = !show;
-    if (show) $('#startOverlayCount').textContent = fmtDuration((timers.start.at - now) / 1000);
-  }
-  document.querySelectorAll('#stopPresets button[data-mode="end"]').forEach((b) =>
-    b.classList.toggle('active', timers.stop?.mode === 'end'));
+  document.querySelectorAll('#stopPresets button').forEach((b) =>
+    b.classList.toggle('active', !!s && Number(b.dataset.min) === s.min));
 }
 setInterval(tick, 500);
 
@@ -486,15 +397,8 @@ function renderWatch(id) {
     if (p && p.t > 5) start = p.t;
   }
   pendingAutoplay = null;
-  if (timers.start?.videoId === id) autoplay = false;
 
   const onEnded = () => {
-    if (timers.stop?.mode === 'end') {
-      timers.stop = null;
-      toast('⏰ 已播完，依定時設定停止');
-      tick();
-      return;
-    }
     if (prefs.loopOne) { current.player.seek(0); current.player.play(); return; }
     if (prefs.autoNext) {
       const next = upNextList(video)[0];
@@ -506,15 +410,11 @@ function renderWatch(id) {
       }
     }
   };
-  const onPlay = () => {
-    // pressing play manually while waiting for a scheduled start cancels it
-    if (timers.start?.videoId === id && timers.start.at - Date.now() > 1000) clearStartTimer();
-  };
 
   const el = $('#player');
   const player = video.kind === 'youtube'
-    ? new YouTubePlayer(el, video.ytId, { start, autoplay, onEnded, onPlay })
-    : new FilePlayer(el, video.url, { start, autoplay, onEnded, onPlay });
+    ? new YouTubePlayer(el, video.ytId, { start, autoplay, onEnded })
+    : new FilePlayer(el, video.url, { start, autoplay, onEnded });
   current = { video, player };
   player.ready.catch((err) => toast(err.message));
 
@@ -535,13 +435,8 @@ function renderWatch(id) {
   // toggles
   $('#autoNext').checked = prefs.autoNext;
   $('#loopOne').checked = prefs.loopOne;
-  $('#fadeOut').checked = prefs.fadeOut;
   $('#autoNext').onchange = (e) => { prefs.autoNext = e.target.checked; savePrefs(); };
   $('#loopOne').onchange = (e) => { prefs.loopOne = e.target.checked; savePrefs(); };
-  $('#fadeOut').onchange = (e) => {
-    prefs.fadeOut = e.target.checked; savePrefs();
-    if (timers.stop?.mode === 'time') timers.stop.fade = prefs.fadeOut;
-  };
   $('#removeBtn').onclick = () => {
     if (!confirm('要從清單移除這部影片嗎？')) return;
     videos = videos.filter((v) => v.id !== id);
@@ -552,47 +447,19 @@ function renderWatch(id) {
     location.hash = '#/';
   };
 
-  // stop timer
+  // stop timer: tap a preset to set it, tap it again to cancel
   $('#stopPresets').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.mode === 'end') {
-      if (timers.stop?.mode === 'end') clearStopTimer();
-      else setStopTimer({ mode: 'end' });
-    } else {
-      setStopTimer({ mode: 'time', endAt: Date.now() + Number(b.dataset.min) * 60000, fade: prefs.fadeOut });
-    }
+    const min = Number(b.dataset.min);
+    if (timers.stop?.min === min) clearStopTimer();
+    else setStopTimer({ endAt: Date.now() + min * 60000, min });
   };
-  $('#stopMinBtn').onclick = () => {
-    const n = Number($('#stopMin').value);
-    if (!(n > 0)) return toast('請輸入分鐘數');
-    setStopTimer({ mode: 'time', endAt: Date.now() + n * 60000, fade: prefs.fadeOut });
-  };
-  $('#stopAtBtn').onclick = () => {
-    const v = $('#stopAt').value;
-    if (!v) return toast('請選擇時間');
-    setStopTimer({ mode: 'time', endAt: nextClockTime(v), fade: prefs.fadeOut });
-  };
-
-  // start timer
-  const startPos = () => parseTimecode($('#startPos').value);
-  $('#startAtBtn').onclick = () => {
-    const v = $('#startAt').value;
-    if (!v) return toast('請選擇時間');
-    setStartTimer({ at: nextClockTime(v), videoId: id, pos: startPos() });
-  };
-  $('#startMinBtn').onclick = () => {
-    const n = Number($('#startMin').value);
-    if (!(n > 0)) return toast('請輸入分鐘數');
-    setStartTimer({ at: Date.now() + n * 60000, videoId: id, pos: startPos() });
-  };
-  $('#startOverlayCancel').onclick = () => clearStartTimer();
 
   // cancel buttons inside status lines
   $('.timer-panel').addEventListener('click', (e) => {
     const c = e.target.dataset?.cancel;
     if (c === 'stop') clearStopTimer();
-    if (c === 'start') clearStartTimer();
   });
 
   // up next
@@ -614,13 +481,12 @@ $('#searchInput').addEventListener('input', () => {
 $('#timerBadge').onclick = () => {
   const panel = $('.timer-panel');
   if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  else if (timers.start) location.hash = '#/watch/' + encodeURIComponent(timers.start.videoId);
 };
 
 setInterval(saveCurrentProgress, 5000);
 window.addEventListener('pagehide', saveCurrentProgress);
 window.addEventListener('beforeunload', (e) => {
-  if (timers.stop || timers.start) { e.preventDefault(); e.returnValue = ''; }
+  if (timers.stop) { e.preventDefault(); e.returnValue = ''; }
 });
 $('#appVersion').textContent = APP_VERSION;
 window.addEventListener('hashchange', render);
